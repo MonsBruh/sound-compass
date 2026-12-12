@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sound compass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#111214,#eeeff1);--mut:light-dark(#55585d,#9c9fa5);--card:light-dark(#fff,#1f2124);--line:light-dark(#c6c8cc,#36393d);--acc:#ff4f00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+main{max-width:520px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:36px;line-height:1.05;margin:6px 0 6px;font-weight:700}
+h2{font-size:18px;margin:28px 0 8px}
+p{margin:0 0 12px;color:var(--mut)}
+button,input{font:inherit}
+button{font-weight:500;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+
+<style>
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--card);padding:4px;border-radius:14px;margin:16px 0 8px;border:1px solid var(--line)}
+.tabs button{border:0;background:none}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+</style>
+<h1>Sound compass</h1>
+<p>Listens through your phone's microphones and points to where a sound came from.</p>
+<div class="tabs" role="tablist">
+  <button id="tStereo" role="tab" aria-selected="true">Instant (claps, knocks)</button>
+  <button id="tSweep" role="tab" aria-selected="false">Sweep (any phone)</button>
+</div>
+
+<style>
+.dialw{position:relative;margin:8px auto 0;max-width:360px}
+#dial{display:block;width:100%;height:auto}
+#dial .ring{fill:var(--card);stroke:var(--line);stroke-width:2}
+#dial .tk{stroke:var(--mut);stroke-width:1.5}
+#dial .lbl{fill:var(--mut);font:12px Geist,system-ui,sans-serif;text-anchor:middle}
+#dial .ph{fill:none;stroke:var(--ink);stroke-width:2.5}
+#ptr,#ghost{stroke:var(--acc);stroke-width:5;stroke-linecap:round;transition:opacity 1.6s}
+#ghost{stroke-dasharray:2 9;opacity:0}
+#ptrDot{fill:var(--acc);transition:opacity 1.6s}
+#poly{fill:color-mix(in srgb,var(--acc) 22%,transparent);stroke:var(--acc);stroke-width:1.5}
+.read{text-align:center;margin:6px 0 2px}
+#big{font-size:40px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums}
+#sub{color:var(--mut);min-height:48px;margin-top:4px}
+.meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:10px 0 4px}
+#mbar{height:100%;width:0;background:var(--ink)}
+#st{font-size:14px;color:var(--mut);margin:6px 0 0}
+#st.warn{color:var(--acc);font-weight:500}
+</style>
+<div class="dialw">
+<svg id="dial" viewBox="0 0 300 300" aria-label="Direction dial, top of phone points up">
+  <circle class="ring" cx="150" cy="150" r="138"/>
+  <g id="ticks"></g>
+  <path id="poly" d=""/>
+  <rect class="ph" x="131" y="114" width="38" height="72" rx="8"/>
+  <line class="ph" x1="143" y1="121" x2="157" y2="121"/>
+  <text class="lbl" x="150" y="104">top of phone</text>
+  <text class="lbl" x="150" y="204">bottom</text>
+  <line id="ghost" x1="150" y1="150" x2="150" y2="25"/>
+  <line id="ptr" x1="150" y1="150" x2="150" y2="25" opacity="0"/>
+  <circle id="ptrDot" cx="150" cy="25" r="8" opacity="0"/>
+</svg>
+</div>
+<div class="read"><div id="big">Ready</div><div id="sub">Press Start and allow the microphone.</div></div>
+<div class="meter"><div id="mbar"></div></div>
+<div id="st"></div>
+
+<style>
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+.row button{flex:1 1 140px}
+label.sl{display:block;margin:14px 0 0;font-size:14px;color:var(--mut)}
+input[type=range]{width:100%;accent-color:var(--acc);height:44px}
+.log{list-style:none;padding:0;margin:8px 0 0;font-size:14px;font-variant-numeric:tabular-nums}
+.log li{display:grid;grid-template-columns:4.5em 1fr 4em;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.log li span:last-child{text-align:end;color:var(--mut)}
+</style>
+<div class="row"><button id="bStart" class="go">Start listening</button></div>
+
+<section id="pStereo">
+  <div class="row"><button id="bCal" disabled>Calibrate</button></div>
+  <label class="sl" for="thr">Sensitivity: trigger when a sound is <b id="thrV">10</b> dB above the background</label>
+  <input id="thr" type="range" min="5" max="25" value="10">
+  <h2>Recent sounds</h2>
+  <ul class="log" id="log"><li><span>—</span><span>Nothing heard yet</span><span></span></li></ul>
+</section>
+
+<section id="pSweep" hidden>
+  <div class="row"><button id="bSweep" disabled>Start sweep</button><button id="bDone" disabled>Finish</button></div>
+  <p style="margin-top:10px;font-size:14px">Hold the phone flat in front of your chest, top pointing away from you, and turn slowly on the spot for one full circle. Your body blocks sound from behind, so it's loudest when you face the source.</p>
+</section>
+
+<style>
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:12px}
+summary{font-weight:500;cursor:pointer;min-height:44px;display:flex;align-items:center}
+details p,details li{font-size:15px;color:var(--mut)}
+details ul{padding-left:20px;margin:0}
+</style>
+<details>
+  <summary>How it works, and its limits</summary>
+  <p><b>Instant mode</b> needs two microphone channels (many Android phones in Chrome). It times the tiny gap, under half a millisecond, between a sound reaching the top and bottom mics. That tells you the angle along the phone's length, but not which side: a sound from the left and the same angle on the right look identical, so the dashed line shows the mirror answer. Turn the phone 90° and listen again to break the tie.</p>
+  <p><b>Calibrate</b> once: press it, then snap your fingers or tap right next to the top edge of the phone. This learns your mic spacing and which channel is which.</p>
+  <p><b>Sweep mode</b> works on any phone, including iPhone (which only gives one channel). It uses the compass and your body as a sound shield. Best for ongoing or repeating sounds: a beeping alarm, music, a dripping tap.</p>
+  <ul><li>Echoes indoors can fool both modes; sharp sounds work best.</li><li>Turn off any "voice" or noise-cancelling audio modes if your phone has them.</li></ul>
+</details>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const BL=1024, N=2048;
+let ctx=null,stream=null,proc=null,running=false,sr=48000,mode='stereo';
+let prevL=new Float32Array(BL),prevR=new Float32Array(BL);
+let bg=1e-7,refr=0,calib=false,thrDb=10,maxLag=null,sign=1,mono=null,dAcc=0,sAcc=0,nBlk=0,level=-120;
+let lastAng=null,lastT=0;
+const S={heading:null,sweeping:false,bins:new Array(36).fill(null),best:null,sm:-120,contrast:0};
+try{const c=JSON.parse(localStorage.getItem('sc-cal')||'null');if(c&&c.m>0){maxLag=c.m;sign=c.s}}catch(e){}
+
+// ticks
+let tk='';for(let a=0;a<360;a+=30){const r=a*Math.PI/180,s=Math.sin(r),c=-Math.cos(r);tk+=`<line class="tk" x1="${150+s*128}" y1="${150+c*128}" x2="${150+s*138}" y2="${150+c*138}"/>`}
+$('ticks').innerHTML=tk;
+
+function pt(deg,r){const a=deg*Math.PI/180;return[150+Math.sin(a)*r,150-Math.cos(a)*r]}
+function setLine(el,deg,r){const[x,y]=pt(deg,r);el.setAttribute('x2',x);el.setAttribute('y2',y)}
+function showPtr(deg,ghostDeg){
+  setLine($('ptr'),deg,118);const[x,y]=pt(deg,118);$('ptrDot').setAttribute('cx',x);$('ptrDot').setAttribute('cy',y);
+  for(const id of['ptr','ptrDot']){const el=$(id);el.style.transition='none';el.setAttribute('opacity',1);el.style.opacity=1}
+  const g=$('ghost');if(ghostDeg==null){g.style.opacity=0}else{setLine(g,ghostDeg,118);g.style.transition='none';g.style.opacity=.9}
+}
+function fadePtr(){for(const id of['ptr','ptrDot','ghost']){const el=$(id);el.style.transition='';el.style.opacity=id==='ghost'?Math.min(+el.style.opacity||0,.25):.25}}
+function status(t,warn){const s=$('st');s.textContent=t||'';s.className=warn?'warn':''}
+
+// ---------- FFT + GCC-PHAT ----------
+function fft(re,im,inv){
+  const n=re.length;
+  for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+  for(let len=2;len<=n;len<<=1){
+    const a=2*Math.PI/len*(inv?1:-1),wr=Math.cos(a),wi=Math.sin(a),h=len>>1;
+    for(let i=0;i<n;i+=len){let cr=1,ci=0;
+      for(let k=0;k<h;k++){const u=i+k,v=u+h,tr=re[v]*cr-im[v]*ci,ti=re[v]*ci+im[v]*cr;
+        re[v]=re[u]-tr;im[v]=im[u]-ti;re[u]+=tr;im[u]+=ti;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}
+  }
+}
+function gcc(a,b,M){
+  const n=a.length,ar=Float64Array.from(a),ai=new Float64Array(n),br=Float64Array.from(b),bi=new Float64Array(n);
+  fft(ar,ai);fft(br,bi);
+  const lo=Math.floor(200/sr*n),hi=Math.ceil(9000/sr*n);
+  for(let k=0;k<n;k++){
+    const f=k<=n/2?k:n-k;
+    if(f<lo||f>hi){ar[k]=0;ai[k]=0;continue}
+    const r=ar[k]*br[k]+ai[k]*bi[k],i=ai[k]*br[k]-ar[k]*bi[k],m=Math.hypot(r,i)+1e-12;ar[k]=r/m;ai[k]=i/m;
+  }
+  fft(ar,ai,true);
+  const at=k=>ar[(k+n)%n];let best=0,bv=-1e9,sum=0;
+  for(let k=-M;k<=M;k++){const v=at(k);sum+=Math.abs(v);if(v>bv){bv=v;best=k}}
+  const y0=at(best-1),y2=at(best+1),d=y0-2*bv+y2,off=d<0?0.5*(y0-y2)/d:0;
+  return{lag:best+Math.max(-.5,Math.min(.5,off)),conf:bv/(sum/(2*M+1)+1e-12)};
+}
+const defLag=()=>0.14/343*sr;
+
+// ---------- instant (stereo) mode ----------
+function onEvent(L,R,db){
+  const a=new Float64Array(N),b=new Float64Array(N);a.set(prevL);a.set(L,BL);b.set(prevR);b.set(R,BL);
+  const ml=maxLag||defLag(),M=calib?64:Math.ceil(ml*1.3)+2,g=gcc(a,b,M);
+  if(calib){
+    if(g.conf>3&&Math.abs(g.lag)>=2){maxLag=Math.abs(g.lag);sign=Math.sign(g.lag);calib=false;
+      try{localStorage.setItem('sc-cal',JSON.stringify({m:maxLag,s:sign}))}catch(e){}
+      $('bCal').textContent='Recalibrate';$('big').textContent='Calibrated';
+      $('sub').textContent=`Mic spacing ≈ ${(maxLag/sr*343*100).toFixed(0)} cm. Now make a sound from anywhere.`;showPtr(0,null);
+    }else{$('sub').textContent='Didn\'t catch that clearly. Snap or tap again, right at the top edge.'}
+    return;
+  }
+  if(g.conf<3){addLog('?','Unclear (echo or noise)',db);return}
+  const x=Math.max(-1,Math.min(1,sign*g.lag/ml)),ang=Math.round(Math.acos(x)*180/Math.PI);
+  let txt;
+  if(ang<=25)txt='From the top end';else if(ang>=155)txt='From the bottom end';
+  else txt=`${ang}° from the top, to the ${ang<80?'side, toward the top':ang>100?'side, toward the bottom':'side'}`;
+  $('big').textContent=ang<=25?'Top':ang>=155?'Bottom':`${ang}°`;
+  $('sub').textContent=txt+(ang>25&&ang<155?'. Left or right? Turn the phone 90° and listen again.':'.');
+  showPtr(ang,ang>8&&ang<172?-ang:null);lastT=performance.now();
+  addLog(`${ang}°`,txt,db);
+}
+const logItems=[];
+function addLog(a,t,db){
+  const tm=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  logItems.unshift({tm,a,t,db});logItems.length=Math.min(logItems.length,8);
+  $('log').innerHTML=logItems.map(e=>`<li><span>${e.tm}</span><span><b>${e.a}</b> ${e.t}</span><span>${e.db.toFixed(0)} dB</span></li>`).join('');
+}
+
+// ---------- sweep mode ----------
+let headListen=false;
+async function initHeading(){
+  if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){
+    const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted')throw new Error('compass');
+  }
+  if(headListen)return;headListen=true;
+  addEventListener('deviceorientationabsolute',e=>{if(e.alpha!=null)S.heading=(360-e.alpha)%360},true);
+  addEventListener('deviceorientation',e=>{if(e.webkitCompassHeading!=null)S.heading=e.webkitCompassHeading;else if(e.absolute&&e.alpha!=null)S.heading=(360-e.alpha)%360},true);
+}
+function sweepBlock(db){
+  S.sm=S.sm*.75+db*.25;
+  if(S.sweeping&&S.heading!=null){const i=Math.floor(S.heading/10)%36;S.bins[i]=S.bins[i]==null?S.sm:Math.max(S.bins[i],S.sm)}
+}
+function finishSweep(){
+  S.sweeping=false;$('bSweep').textContent='Sweep again';$('bDone').disabled=true;
+  const v=S.bins,have=v.filter(x=>x!=null);
+  if(have.length<18){$('big').textContent='Not enough';$('sub').textContent='Turn a fuller circle, slowly, then press Finish.';return}
+  const mn=Math.min(...have),f=i=>v[(i+36)%36]??mn;let bi=0,bs=-1e9;const sc=[];
+  for(let i=0;i<36;i++){const s=(f(i-1)+2*f(i)+f(i+1))/4;sc.push(s);if(s>bs){bs=s;bi=i}}
+  const med=[...sc].sort((a,b)=>a-b)[18];S.contrast=bs-med;S.best=bi*10+5;
+  if(S.contrast<2.5){S.best=null;$('big').textContent='No clear direction';$('sub').textContent=`Loudest spot was only ${S.contrast.toFixed(1)} dB above average. Try nearer the sound or turn more slowly.`}
+}
+function drawSweep(){
+  const h=S.heading;const have=S.bins.filter(x=>x!=null);
+  if(h==null||!have.length){$('poly').setAttribute('d','');}
+  else{const mn=Math.min(...have),mx=Math.max(...have),span=Math.max(mx-mn,3);let d='';
+    S.bins.forEach((x,i)=>{if(x==null)return;const r=36+(x-mn)/span*92,[px,py]=pt(i*10+5-h,r);d+=(d?'L':'M')+px.toFixed(1)+' '+py.toFixed(1)});
+    $('poly').setAttribute('d',d+(have.length>=34?'Z':''))}
+  if(S.sweeping){const n=have.length;$('big').textContent=`${Math.round(n/36*100)}%`;$('sub').textContent=h==null?'Waiting for compass…':'Keep turning slowly…';return}
+  if(S.best!=null&&h!=null){
+    const dlt=((S.best-h+540)%360)-180;showPtr(dlt,null);
+    $('big').textContent=Math.abs(dlt)<=12?'Ahead':`${Math.abs(Math.round(dlt))}° ${dlt>0?'right':'left'}`;
+    $('sub').textContent=Math.abs(dlt)<=12?`You're facing the sound (${S.contrast.toFixed(0)} dB louder this way).`:`Turn ${dlt>0?'right':'left'} to face the sound.`;
+  }
+}
+
+// ---------- audio ----------
+function onAudio(e){
+  const ib=e.inputBuffer,L=ib.getChannelData(0),R=ib.numberOfChannels>1?ib.getChannelData(1):L;
+  let E=0,dA=0;for(let i=0;i<BL;i++){E+=L[i]*L[i]+R[i]*R[i];dA+=Math.abs(L[i]-R[i])}
+  E/=2*BL;const db=10*Math.log10(E+1e-12);level=db;
+  if(mono===null&&E>1e-8){dAcc+=dA;for(let i=0;i<BL;i++)sAcc+=Math.abs(L[i]);if(++nBlk>=40){mono=dAcc/(sAcc+1e-9)<0.01;if(mono&&mode==='stereo')monoWarn()}}
+  if(mode==='sweep')sweepBlock(db);
+  else if(refr>0)refr--;
+  else if(E>bg*10**(thrDb/10)&&db>-75&&!mono){onEvent(L,R,db);refr=Math.ceil(.35*sr/BL)}
+  else bg=bg*.95+E*.05;
+  prevL.set(L);prevR.set(R);
+}
+function monoWarn(){status('Your phone or browser is only giving one microphone channel, so Instant mode can\'t tell direction here. Switch to Sweep mode.',true)}
+
+async function start(){
+  try{
+    if(mode==='sweep')await initHeading().catch(()=>status('Compass access was refused, so Sweep mode can\'t work.',true));
+    stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:{ideal:2},echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    ctx=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();sr=ctx.sampleRate;
+    const src=ctx.createMediaStreamSource(stream);proc=ctx.createScriptProcessor(BL,2,2);
+    const mute=ctx.createGain();mute.gain.value=0;src.connect(proc);proc.connect(mute);mute.connect(ctx.destination);
+    proc.onaudioprocess=onAudio;running=true;mono=null;dAcc=sAcc=nBlk=0;
+    const ch=stream.getAudioTracks()[0].getSettings().channelCount;
+    $('bStart').textContent='Stop';$('bStart').classList.remove('go');$('bCal').disabled=false;$('bSweep').disabled=false;
+    if(ch===1){mono=true;if(mode==='stereo')monoWarn()}else status('');
+    if(mode==='stereo'){$('big').textContent='Listening';$('sub').textContent=maxLag?'Clap, knock or snap anywhere around the phone.':'Tip: press Calibrate first for accurate angles.'}
+    else{$('big').textContent='Listening';$('sub').textContent='Press Start sweep, then turn a full circle.'}
+  }catch(err){status('Couldn\'t open the microphone. Check that this page is opened over https and that microphone access is allowed.',true)}
+}
+function stop(){
+  running=false;S.sweeping=false;try{proc&&proc.disconnect();ctx&&ctx.close();stream&&stream.getTracks().forEach(t=>t.stop())}catch(e){}
+  $('bStart').textContent='Start listening';$('bStart').classList.add('go');$('bCal').disabled=true;$('bSweep').disabled=true;$('bDone').disabled=true;
+  $('big').textContent='Stopped';$('sub').textContent='';level=-120;
+}
+function setMode(m){
+  mode=m;$('tStereo').setAttribute('aria-selected',m==='stereo');$('tSweep').setAttribute('aria-selected',m==='sweep');
+  $('pStereo').hidden=m!=='stereo';$('pSweep').hidden=m!=='sweep';$('poly').setAttribute('d','');fadePtr();status('');
+  if(running){stop()}
+  $('big').textContent='Ready';$('sub').textContent=m==='stereo'?'Press Start and allow the microphone.':'Press Start, allow the microphone and motion access.';
+}
+
+$('tStereo').onclick=()=>setMode('stereo');$('tSweep').onclick=()=>setMode('sweep');
+$('bStart').onclick=()=>running?stop():start();
+$('bCal').onclick=()=>{calib=true;$('big').textContent='Calibrating';$('sub').textContent='Snap your fingers or tap right next to the TOP edge of the phone.';showPtr(0,null)};
+$('thr').oninput=e=>{thrDb=+e.target.value;$('thrV').textContent=thrDb};
+$('bSweep').onclick=()=>{S.bins.fill(null);S.best=null;S.sweeping=true;$('bDone').disabled=false;$('bSweep').textContent='Restart sweep';fadePtr();
+  setTimeout(()=>{if(S.sweeping&&S.heading==null)status('No compass data from this browser, so Sweep mode can\'t work here.',true)},2500)};
+$('bDone').onclick=finishSweep;
+if(maxLag)$('bCal').textContent='Recalibrate';
+
+function loop(){
+  const w=Math.max(0,Math.min(100,(level+80)*1.4));$('mbar').style.width=w+'%';
+  if(mode==='stereo'&&lastT&&performance.now()-lastT>2500){fadePtr();lastT=0}
+  if(mode==='sweep'&&running)drawSweep();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</main></body></html>
